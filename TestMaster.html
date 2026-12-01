@@ -55,6 +55,13 @@ button.big{padding:12px 22px;font-size:16px}
 .hzone.hidden .chip{opacity:.6}
 .openrow{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .openrow input{width:100%;font-family:Consolas,monospace}
+.grow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:6px;cursor:pointer}
+.grow.cur{outline:3px solid #f59e0b;outline-offset:1px}
+.grow.okb{background:#f0fdf4;border-color:#86efac}.grow.badb{background:#fef2f2;border-color:#fca5a5}.grow.midb{background:#fffbeb;border-color:#fcd34d}
+.grow img{height:42px;max-width:520px;border:1px solid #e2e8f0;border-radius:4px;flex:1;object-fit:contain;object-position:left;background:#fff}
+.grow img.wimg{height:auto;max-height:160px;object-position:left top;cursor:zoom-in}.grow img.wimg.big{max-height:none;max-width:none;flex-basis:100%;order:9;cursor:zoom-out}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px}
+.srow{display:flex;align-items:center;gap:8px;font-size:13px}.srow .sl{width:40px;text-align:right;font-weight:600}.srow .sb{flex:1;height:12px;background:#f1f5f9;border-radius:6px;overflow:hidden}.srow .sb div{height:100%;border-radius:6px}.srow .sp{width:38px;text-align:right}
 .opr{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:6px}
 .opr img{height:38px;max-width:520px;border:1px solid #f5c4a8;border-radius:4px;flex:1;object-fit:contain;object-position:left}
 .opr.okb{background:#f0fdf4;border-color:#86efac}.opr.badb{background:#fef2f2;border-color:#fca5a5}
@@ -276,6 +283,22 @@ function decodeSheet(bits) {
   for (let i = 4; i < 16; i++) no = no * 2 + bits[i];
   for (let i = 16; i < 20; i++) c = c * 2 + bits[i];
   return { tag, no, ok: c === codeCheck(tag, no) && no > 0 };
+}
+
+
+// ===== Yozma ish varag'i kodi: 8 bitli imzo + (tag, varaq№ | bet<<11) =====
+const WSIG = [1, 0, 1, 1, 0, 0, 1, 0];
+const WCODE = { x0: 35, y: 31, pitch: 5, size: 4, n: 28, ref: 3 };
+function encodeWritten(tag, no, page) { return WSIG.concat(encodeSheet(tag, no | (page << 11))); }
+function decodeWritten(bits) {
+  for (let i = 0; i < 8; i++) if (bits[i] !== WSIG[i]) return { ok: false };
+  const d = decodeSheet(bits.slice(8)); if (!d.ok) return { ok: false };
+  return { ok: true, tag: d.tag, no: d.no & 2047, page: d.no >> 11 };
+}
+// yozma ish varag'idagi bandlar joylashuvi (mm). n — shu betdagi bandlar soni
+function writtenBoxes(n) {
+  const top = 47, bot = 280, gap = 2, h = (bot - top - gap * (n - 1)) / n;
+  return range(n).map(k => ({ x: 16, y: top + k * (h + gap), w: 178, h }));
 }
 
 // ===== Rasm -> kulrang =====
@@ -510,6 +533,12 @@ function readSheet(G, qOf) {
     const dst = [p[0], p[1], p[3], p[2]].map(c => [c.x, c.y]);
     map = homography(SHEET.MC, dst);
     if (!map) continue;
+    const wc = decodeWritten(readCode(G, map, WCODE));
+    if (wc.ok) {
+      const spec = qOf(wc.tag, wc.no);
+      if (!spec || !spec.cert) return { ok: false, err: 'Yozma ish varag\'i №' + wc.no + ' bu testga tegishli emas', quad, map, no: wc.no };
+      return { ok: true, written: true, page: wc.page, no: wc.no, tag: wc.tag, quad, map, ans: [] };
+    }
     code = decodeSheet(readCode(G, map));
     if (!code.ok) code = decodeSheet(readCode(G, map, CODE_B));
   }
@@ -824,6 +853,43 @@ function bmbaSVG(test, sheet, ctx) {
   o.push('</svg>');
   return o.join('');
 }
+
+// ===== Yozma ish varag'i (46–47 / 41–42) =====
+function writtenPages(t) {
+  const parts = writtenParts(t);
+  return [46, 47].map((q, page) => ({ page, q, label: certN(t) + 1 + page, bands: parts.filter(p => p.q === q) })).filter(p => p.bands.length);
+}
+function writtenSVG(test, sheet, ctx, pg) {
+  const S = SHEET, C = test.certStyle !== 'bubble' ? '#d9480f' : SH_BLUE, info = test.info || {}, st = ctx && ctx.student;
+  const o = [], T = (x, y, s, txt, a) => o.push(`<text x="${x}" y="${y}" font-size="${s}"${a || ''}>${txt}</text>`);
+  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="Arial, Helvetica, sans-serif">`);
+  o.push(`<rect width="210" height="297" fill="#fff"/>`);
+  S.MC.forEach(([x, y]) => o.push(`<rect x="${x - S.MK / 2}" y="${y - S.MK / 2}" width="${S.MK}" height="${S.MK}" fill="#000"/>`));
+  T(105, 14, 5.4, `YOZMA ISH VARAG'I — ${pg.label}-TOPSHIRIQ`, ` font-weight="bold" text-anchor="middle" fill="${C}" letter-spacing="0.3"`);
+  T(105, 20, 3.2, [info.center, info.fan, test.name].filter(Boolean).map(escX).join(' · '), ' text-anchor="middle" fill="#222"');
+  o.push(`<line x1="18" y1="23" x2="192" y2="23" stroke="${C}" stroke-width="0.5"/>`);
+  const W = WCODE, bits = encodeWritten(test.tag, sheet.no, pg.page);
+  T(W.x0 - 2, W.y + 1, 2.3, 'xizmat kodi', ' text-anchor="end" fill="#888"');
+  bits.forEach((b, i) => { const x = W.x0 + i * W.pitch, y = W.y - W.size / 2;
+    o.push(b ? `<rect x="${x}" y="${y}" width="${W.size}" height="${W.size}" fill="#000"/>` : `<rect x="${x + 0.3}" y="${y + 0.3}" width="${W.size - 0.6}" height="${W.size - 0.6}" fill="none" stroke="#ddd" stroke-width="0.2"/>`); });
+  T(W.x0 + W.n * W.pitch + 1.5, W.y + 1, 2.3, '← bo\'yamang', ' fill="#888"');
+  T(16, 41.5, 3.6, `Varaq №: <tspan font-weight="bold">${String(sheet.no).padStart(4, '0')}</tspan>`, ` fill="${C}"`);
+  T(52, 41.5, 3.6, 'F.I.Sh.:', ` fill="${C}"`);
+  o.push(`<line x1="66" y1="42.3" x2="150" y2="42.3" stroke="${C}" stroke-width="0.3"/>`);
+  if (st) T(67, 41.3, 4.2, escX(st.name) + (st.id ? `  <tspan font-size="3" fill="#555">ID ${st.id}</tspan>` : ''), ' font-weight="bold"');
+  T(194, 41.5, 3, `${pg.bands.length} ta band · har biri 0–${pg.bands[0].max} ball`, ' text-anchor="end" fill="#555"');
+  writtenBoxes(pg.bands.length).forEach((b, k) => {
+    o.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1.2" fill="none" stroke="${C}" stroke-width="0.45"/>`);
+    o.push(`<rect x="${b.x}" y="${b.y}" width="13" height="7" rx="1.2" fill="${C}"/>`);
+    T(b.x + 6.5, b.y + 5, 3.6, `${pg.label}.${k + 1}`, ' text-anchor="middle" fill="#fff" font-weight="bold"');
+    o.push(`<rect x="${b.x + b.w - 22}" y="${b.y + 1.5}" width="20" height="7" rx="1" fill="#fff" stroke="${C}" stroke-width="0.3" stroke-dasharray="1 0.8"/>`);
+    T(b.x + b.w - 24, b.y + 6.3, 2.6, 'ball:', ` text-anchor="end" fill="${C}"`);
+  });
+  T(105, 286, 2.6, 'Har bir bandning yechimini o\'z katagiga yozing. Katak tashqarisiga va xizmat kodiga yozmang.', ' text-anchor="middle" fill="#555"');
+  o.push('</svg>');
+  return o.join('');
+}
+function writtenNodes(t) { const pgs = writtenPages(t); return t.sheets.flatMap(s => pgs.map(pg => writtenSVG(t, s, sheetCtx(t, s), pg))); }
 
 // ================= PDF yaratish (kutubxonasiz) =================
 // Har bir sahifa — A4 o'lchamdagi JPEG rasm.
@@ -2893,7 +2959,7 @@ function vGen(t) {
       <div><h3 style="margin:0 0 4px">Generatsiya</h3><div class="mut small">Bosganingizda fayllarni saqlash uchun papka so'raladi. U yerga ${isQ ? '<b>test variantlari</b>, ' : ''}<b>titullar</b> va <b>javoblar kaliti</b> PDF bo'lib saqlanadi.</div></div>
       <button class="pri big" onclick="generateAll()">⚙ ${done ? 'Qayta generatsiya qilish' : 'Generatsiya qilish'} va saqlash</button></div>
     ${done ? `<div class="sep"></div><div class="mut small" style="margin-bottom:8px">Yaratilgan: ${t.variants.length} variant × ${t.nq} savol, ${t.sheets.length} ta titul (${t.sheets.filter(s => s.sid).length} ismli, ${t.sheets.filter(s => !s.sid).length} bo'sh). Qayta yuklab olish yoki chop etish:</div>
-      <div class="row">${isQ ? `<button onclick="savePdf('book')">📄 Test PDF</button>` : ''}<button onclick="savePdf('sheets')">🧾 Titullar PDF</button><button onclick="savePdf('keys')">🔑 Kalit PDF</button>
+      <div class="row">${isQ ? `<button onclick="savePdf('book')">📄 Test PDF</button>` : ''}<button onclick="savePdf('sheets')">🧾 Titullar PDF</button>${isCert(t) && writtenParts(t).length ? `<button onclick="savePdf('written')">✍ Yozma ish varaqlari PDF</button>` : ''}<button onclick="savePdf('keys')">🔑 Kalit PDF</button>
       <span class="mut">|</span>${isQ ? `<button onclick="printKind('book')">🖨 Testni chop etish</button>` : ''}<button onclick="printKind('sheets')">🖨 Titullarni chop etish</button></div>` : ''}
     </div>
     ${keyTbl ? `<div class="card"><h3>Variantlar kaliti</h3>${keyTbl}</div>` : ''}`;
@@ -2949,6 +3015,7 @@ async function generateAll() {
     const base = safeName(t.name), files = [];
     if (t.mode === 'q') files.push([base + ' - test variantlari.pdf', await buildPdf(t, 'book')]);
     files.push([base + ' - titullar.pdf', await buildPdf(t, 'sheets')]);
+    if (isCert(t) && writtenParts(t).length) files.push([base + ' - yozma ish varaqlari.pdf', await buildPdf(t, 'written')]);
     files.push([base + ' - javoblar kaliti.pdf', await buildPdf(t, 'keys')]);
     progress('Saqlanmoqda…');
     if (dir) { for (const [n, b] of files) await writeToFolder(dir, n, b); }
@@ -2963,15 +3030,19 @@ function sheetCtx(t, s) { return { student: s.sid ? (student(s.sid) || { id: s.s
 function pageNodes(t, kind) {
   if (kind === 'sheets') return t.sheets.map(s => sheetSVG(t, s, sheetCtx(t, s)));
   if (kind === 'keys') return keyPages(t);
+  if (kind === 'written') return writtenNodes(t);
   return allBookletPages(t);
 }
 async function buildPdf(t, kind) {
-  progress(kind === 'sheets' ? `Titullar tayyorlanmoqda (${t.sheets.length} ta)…` : kind === 'keys' ? 'Kalit tayyorlanmoqda…' : 'Test variantlari tayyorlanmoqda…');
+  progress(kind === 'sheets' ? `Titullar tayyorlanmoqda (${t.sheets.length} ta)…` : kind === 'written' ? 'Yozma ish varaqlari tayyorlanmoqda…' : kind === 'keys' ? 'Kalit tayyorlanmoqda…' : 'Test variantlari tayyorlanmoqda…');
   if (await vectorAvailable()) return printNodesToPdf(pageNodes(t, kind));
   // zaxira: rasm ko'rinishidagi PDF (faqat dastur TestMaster.exe siz ochilganda)
   const pages = [];
   if (kind === 'sheets') {
     for (let i = 0; i < t.sheets.length; i++) { progress(`Titullar: ${i + 1} / ${t.sheets.length}`); pages.push(await canvasToPage(await svgToCanvas(sheetSVG(t, t.sheets[i], sheetCtx(t, t.sheets[i])), 2480))); }
+  } else if (kind === 'written') {
+    const ns = writtenNodes(t);
+    for (let i = 0; i < ns.length; i++) { progress(`Yozma ish varaqlari: ${i + 1} / ${ns.length}`); pages.push(await canvasToPage(await svgToCanvas(ns[i], 2480))); }
   } else {
     const els = pageNodes(t, kind);
     for (let i = 0; i < els.length; i++) { progress(`Sahifa: ${i + 1} / ${els.length}`); pages.push(await canvasToPage(await htmlToCanvas(els[i], 3.125))); }
@@ -2982,7 +3053,7 @@ async function buildPdf(t, kind) {
 let NOT_VECTOR = false;
 async function savePdf(kind) {
   const t = curTest();
-  const name = safeName(t.name) + (kind === 'book' ? ' - test variantlari' : kind === 'sheets' ? ' - titullar' : ' - javoblar kaliti') + '.pdf';
+  const name = safeName(t.name) + (kind === 'book' ? ' - test variantlari' : kind === 'sheets' ? ' - titullar' : kind === 'written' ? ' - yozma ish varaqlari' : ' - javoblar kaliti') + '.pdf';
   let fh = null;
   try { fh = await pickSaveFile(name); } catch (e) { return; }
   try {
@@ -2995,6 +3066,7 @@ async function savePdf(kind) {
 function printKind(kind) {
   const t = curTest(); const pa = $('#printArea');
   if (kind === 'sheets') pa.innerHTML = t.sheets.map(s => `<div class="pg">${sheetSVG(t, s, sheetCtx(t, s))}</div>`).join('');
+  else if (kind === 'written') pa.innerHTML = writtenNodes(t).map(x => `<div class="pg">${x}</div>`).join('');
   else { pa.innerHTML = ''; allBookletPages(t).forEach(p => { const d = document.createElement('div'); d.className = 'pg'; d.appendChild(p); pa.appendChild(d); }); }
   setTimeout(() => window.print(), 150);
 }
@@ -3027,6 +3099,7 @@ function resolveSheet(t, res) {
   return { sid, v, warn };
 }
 function storeResult(t, res, nameImg) {
+  if (res.written) return storeWritten(t, res);
   const rs = resolveSheet(t, res); if (rs.err) return rs;
   const old = t.results[res.no];
   t.results[res.no] = { ans: res.ans.slice(0, t.nq), v: rs.v, sid: rs.sid || null, name: old ? old.name : '', nameImg: nameImg || (old && old.nameImg) || '', crops: res.crops || (old && old.crops) || null, openMarks: (old && old.openMarks) || {}, written: (old && old.written) || undefined, ts: Date.now(), warn: rs.warn };
@@ -3391,8 +3464,8 @@ function vResultsCert(t) {
     return `<tr><td class="c">${RES_SORT === 'score' ? (i + 1) + '.' : ''} <b>${x.no}</b></td><td class="mono">${x.r.sid || '—'}</td>
       <td>${stu ? `<b>${esc(stu.name)}</b><div class="mut small">${esc(stu.group || '')}</div>` : `${x.r.nameImg ? `<img class="nameimg" src="${x.r.nameImg}">` : ''}<input value="${esc(x.r.name || '')}" placeholder="F.I.Sh. yozing" style="width:200px;margin-top:3px;padding:3px 6px" onchange="setName(${x.no},this.value)">`}
         ${x.r.warn ? `<div class="warn small">${esc(x.r.warn)}</div>` : ''}</td>
-      <td class="c">${x.g.v}</td><td class="c">${x.g.mc}/35</td><td class="c">${x.g.pend ? `<a href="#" class="warn" onclick="gradeOpenDlg(36);return false">${x.g.op}/${nOpen(t)} · ${x.g.pend} ta baholanmagan</a>` : x.g.op + '/' + nOpen(t)}</td>
-      <td class="c">${parts.length ? (wDone ? `${x.g.wp}/${parts.length}` : `<a href="#" onclick="showDetail(${x.no});return false" class="warn">kiritish</a>`) : '—'}</td>
+      <td class="c">${x.g.v}</td><td class="c">${x.g.mc}/35</td><td class="c">${x.g.pend ? `<a href="#" class="warn" onclick="gradeDlg('o36');return false">${x.g.op}/${nOpen(t)} · ${x.g.pend} ta baholanmagan</a>` : x.g.op + '/' + nOpen(t)}</td>
+      <td class="c">${parts.length ? (wDone ? `${x.g.wp}/${parts.reduce((a, p) => a + p.max, 0)}` : `<a href="#" onclick="gradeDlg();return false" class="warn">kiritish</a>`) : '—'}</td>
       <td class="c"><b>${x.g.r}</b>/${x.g.max}</td>
       <td class="c"><b style="font-size:16px">${bl != null ? bl : '—'}</b></td><td class="c"><b>${bl != null ? gradeOf(bl) : '—'}</b></td>
       <td class="c" style="white-space:nowrap"><button class="sm" onclick="showDetail(${x.no})">Ko'rish</button> <button class="sm dan" onclick="delResult(${x.no})">✕</button></td></tr>`;
@@ -3402,7 +3475,7 @@ function vResultsCert(t) {
   return `<div class="card"><div class="stats">
       <div class="stat">Tekshirildi<b>${rows.length} / ${t.sheets.length}</b></div>
       ${R ? `<div class="stat">O'rtacha Rasch bali<b>${(balls.reduce((a, b) => a + b, 0) / balls.length).toFixed(1)}</b></div><div class="stat">Darajalar<b style="font-size:15px">${dist.map(([g, c]) => `${g}: ${c}`).join(' · ') || '—'}</b></div>` : ''}
-      <div style="flex:1"></div><div class="row"><button class="pri" onclick="exportXlsx()">⬇ Excel (.xlsx)</button></div></div>
+      <div style="flex:1"></div><div class="row"><button onclick="statsDlg()">📊 Savollar tahlili</button><button onclick="saveReports()">📄 Natija varaqalari</button><button class="pri" onclick="exportXlsx()">⬇ Excel (.xlsx)</button></div></div>
     <div class="row small" style="margin-top:10px;gap:14px"><span class="mut">Rasch shkalasi:</span>
       <label class="lbl"><input type="radio" name="rs" ${t.raschScale !== 'theta' ? 'checked' : ''} onchange="curTest().raschScale='z';save();render()"> 50 + 10·Z (guruhga nisbatan)</label>
       <label class="lbl"><input type="radio" name="rs" ${t.raschScale === 'theta' ? 'checked' : ''} onchange="curTest().raschScale='theta';save();render()"> 50 + 10·θ (savollar qiyinligiga nisbatan)</label>
@@ -3413,11 +3486,13 @@ function vResultsCert(t) {
     <div class="mut small" style="margin-top:6px">Rasch bali shu guruh natijalari asosida hisoblanadi va BMBA rasmiy ballining taxminiy bahosi. Darajalar: A+ ≥70, A 65–69,9, B+ 60–64,9, B 55–59,9, C+ 50–54,9, C 46–49,9.</div></div>
     <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">O'quvchilar</h3>
       <div class="row small"><span class="mut">Tartib:</span><button class="sm ${RES_SORT === 'no' ? 'pri' : ''}" onclick="RES_SORT='no';render()">Varaq №</button><button class="sm ${RES_SORT === 'score' ? 'pri' : ''}" onclick="RES_SORT='score';render()">Ball bo'yicha</button></div></div>
-      ${rows.some(x => x.r.crops) ? `<div class="row" style="margin-bottom:8px"><button class="pri" onclick="gradeOpenDlg(36)">✍ ${openRange(t)} javoblarini baholash</button><span class="mut small">${rows.reduce((a, x) => a + (x.g.pend || 0), 0)} ta javob baholanmagan</span></div>` : ''}
-      ${parts.length ? `<div class="help small" style="margin-bottom:8px">Yozma ish bandlarini har bir o'quvchi uchun "Ko'rish" oynasida belgilang — shundan keyin Rasch bali to'liq hisoblanadi.</div>` : ''}
+      ${(() => { const its = gradeItems(t); if (!its.length) return ''; const p = its.reduce((a, it) => a + itemPending(t, it, rows), 0);
+        return `<div class="row" style="margin-bottom:8px"><button class="pri" onclick="gradeDlg()">✍ Yozma ishni tekshirish</button><span class="${p ? 'warn' : 'okc'} small">${p ? p + ' ta javob/band baholanmagan' : '✓ hammasi baholangan'}</span>
+          <span class="mut small">Har bir savol/band bo'yicha barcha o'quvchilar bir ekranda; klaviatura bilan tez ball qo'yiladi.</span></div>`; })()}
       <div style="overflow:auto"><table><tr><th class="c">№</th><th>ID</th><th>F.I.Sh.</th><th class="c">Var.</th><th class="c">1–35</th><th class="c">${openRange(t)}</th><th class="c">Yozma</th><th class="c">Xom ball</th><th class="c">Rasch bali</th><th class="c">Daraja</th><th></th></tr>${trs}</table></div></div>`;
 }
 function showDetailCert(no) {
+  if (!WC[curTest().id] && Object.keys(curTest().wscans || {}).length) { wcLoad(curTest()).then(() => showDetailCert(no)); return; }
   const t = curTest(), r = t.results[no], g = grade(t, r), v = t.variants[r.v - 1], nm = resultName(r);
   const R = RASCH_CACHE || raschForTest(t), bl = R ? R.ball[no] : null;
   const cells = r.ans.slice(0, 35).map((a, i) => {
@@ -3434,6 +3509,7 @@ function showDetailCert(no) {
   const wHTML = parts.length ? `<h3 style="margin:14px 0 6px">Yozma ish (${certN(t) + 1}–${certN(t) + 2})</h3><div class="row" style="gap:16px;flex-wrap:wrap">${[46, 47].map(q => {
     const ps = parts.filter(p => p.q === q); if (!ps.length) return '';
     return `<div><b>${ps[0].label}:</b> ${ps.map(p => `<label class="lbl" style="margin-right:8px">${p.k + 1}) <select onchange="setWritten(${no},'${q}.${p.k}',+this.value)">${range(p.max + 1).map(v => `<option ${(+wr[q + '.' + p.k] || 0) === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}</div>`; }).join('')}</div>
+    ${parts.some(p => wcCrop(t, no, p.q + '.' + p.k)) ? `<div style="display:grid;gap:6px;margin-top:8px">${parts.map(p => { const im = wcCrop(t, no, p.q + '.' + p.k); return im ? `<div><b class="small">${p.label}.${p.k + 1}</b> <img src="${im}" style="width:100%;border:1px solid var(--line);border-radius:6px">${(r.notes || {})['w' + p.q + '.' + p.k] ? `<div class="small mut">💬 ${esc(r.notes['w' + p.q + '.' + p.k])}</div>` : ''}</div>` : ''; }).join('')}</div>` : ''}
     <div class="mut small">Har bir band uchun 0 dan ${parts[0].max} gacha ball qo'ying (Rasch qisman ball modeli bilan hisoblanadi).</div>` : '';
   modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${nm ? esc(nm) : 'Varaq №' + no} · ${g.v}-variant</h2><button onclick="closeModal()">Yopish</button></div>
     <div class="mut" style="margin:4px 0">Varaq №${no}${r.sid ? ' · ID ' + r.sid : ''}</div>
@@ -3466,25 +3542,8 @@ function markOpen(no, i, val, fromDetail) {
   const t = curTest(), r = t.results[no]; r.openMarks = r.openMarks || {};
   if (r.openMarks[i] === val) delete r.openMarks[i]; else r.openMarks[i] = val;
   save();
-  if (fromDetail) { render(); showDetailCert(no); } else { const q = GRADE_Q; render(); gradeOpenDlg(q, true); }
+  render(); showDetailCert(no);
 }
-let GRADE_Q = 36;
-function gradeOpenDlg(q, keepScroll) {
-  GRADE_Q = q; const t = curTest(); const i = q - 1;
-  const sc = keepScroll && $('#modal .box') ? $('#modal').scrollTop : 0;
-  const rows = resRows(t).filter(x => x.r.crops).sort((a, b) => a.no - b.no);
-  const pend = rows.filter(x => (x.r.openMarks || {})[i] == null).length;
-  const body = rows.map(x => { const v = t.variants[x.r.v - 1], k = v ? v.key[i] : '?', mk = (x.r.openMarks || {})[i];
-    return `<div class="opr ${mk === 1 ? 'okb' : mk === 0 ? 'badb' : ''}"><div class="small" style="width:150px"><b>${esc(resultName(x.r) || 'Varaq №' + x.no)}</b><div class="mut">${x.g.v}-variant</div></div>
-      <img src="${x.r.crops[q - 36]}"><div class="small" style="min-width:90px">Kalit: <b style="font-size:16px">${esc(k || '?')}</b></div>
-      <div class="row" style="gap:4px"><button class="sm ${mk === 1 ? 'pri' : ''}" onclick="markOpen(${x.no},${i},1)">✓ to'g'ri</button><button class="sm ${mk === 0 ? 'dan' : ''}" onclick="markOpen(${x.no},${i},0)">✗</button></div></div>`; }).join('');
-  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${q}-savol javoblari</h2><button onclick="closeModal();render()">Yopish</button></div>
-    <div class="row" style="margin:10px 0;gap:4px">${range(nOpen(t)).map(j => `<button class="sm ${36 + j === q ? 'pri' : ''}" onclick="gradeOpenDlg(${36 + j})">${36 + j}</button>`).join('')}</div>
-    <div class="mut small" style="margin-bottom:8px">O'quvchi yozgan javobni kalit bilan solishtirib ✓ yoki ✗ ni bosing. Baholanmagan: <b>${pend}</b> ta. ${pend ? '' : (q < certN(t) ? `<a href="#" onclick="gradeOpenDlg(${q + 1});return false">Keyingi savol →</a>` : '')}</div>
-    <div style="display:grid;gap:6px">${body || '<div class="mut">Natija yo\'q</div>'}</div>`, true);
-  if (sc) $('#modal').scrollTop = sc;
-}
-
 function setCertN(n) {
   const t = curTest(); if (certN(t) === n) return;
   if (t.sheets.length && !guardStructure(t)) { render(); return; }
@@ -3752,9 +3811,14 @@ const PHONE = {
       const res = readSheet(G, qOf);
       if (!res.ok) out = { ok: false, err: res.no ? 'Bu titul hech qaysi testga tegishli emas (Varaq №' + res.no + ')' : res.err };
       else {
-        addCrops(c, res);
+        addCrops(c, res, test);
         const st = storeResult(test, res, res.nameImg);
         if (st.err) out = { ok: false, err: st.err };
+        else if (st.written) {
+          out = { ok: true, written: true, test: test.name, no: res.no, name: st.name, label: st.label, r: 'Yozma ish', nq: st.label, v: '✓', pct: 'saqlandi', score: '—', again: st.again, warn: st.noTitul ? 'Bu varaqning tituli hali tekshirilmagan' : '' };
+          this.count++; toast(`📱 ✍ Yozma ish ${st.label}: <b>${esc(st.name || 'Varaq №' + res.no)}</b>`, 4000);
+          if (VIEW.name === 'test' && VIEW.id === test.id && VIEW.tab === 'check') logLine(writtenLine(res, 'Telefon', st));
+        }
         else {
           const r = test.results[res.no], g = grade(test, r);
           out = { ok: true, test: test.name, no: res.no, sid: r.sid, name: resultName(r), v: g.v, r: g.r, nq: g.max || test.nq, pct: g.pct, score: g.score, warn: st.warn || '', again: st.again, multi: res.ans.filter(a => a === -2).length };
@@ -3902,6 +3966,223 @@ function vScales() {
 }
 function delScale(id) { if (!confirm('Shkala o\'chirilsinmi? Uni ishlatgan testlar guruh bo\'yicha hisoblashga qaytadi.')) return; ST.scales = (ST.scales || []).filter(s => s.id !== id); save(); render(); }
 
+// ================= Yozma ishlar: varaq skanerlash, tez tekshirish, mezon/izoh, statistika =================
+
+// ---- yozma ish varag'i rasmlari (alohida saqlanadi, chunki hajmi katta) ----
+const WC = {};
+let WCQ = Promise.resolve();       // yozish navbati (bir vaqtda ikki bet kelsa ham yo'qolmasin)                                  // WC[testId][no] = { '46.0': dataURL, ... }
+const wcKey = (t, no) => 'wc:' + t.id + ':' + no;
+async function wcLoad(t) {
+  WC[t.id] = WC[t.id] || {};
+  await WCQ;
+  const nos = Object.keys(t.wscans || {}).filter(no => !WC[t.id][no] || !WC[t.id][no].__l);
+  for (const no of nos) WC[t.id][no] = Object.assign((await DB.get(wcKey(t, no))) || {}, WC[t.id][no] || {}, { __l: 1 });
+  return WC[t.id];
+}
+function wcCrop(t, no, key) { return ((WC[t.id] || {})[no] || {})[key] || null; }
+
+// skanerlangan yozma ish betidan bandlarni kesib olish
+function writtenCrops(t, c, res) {
+  const pg = writtenPages(t).find(p => p.page === res.page); if (!pg) return {};
+  const out = {};
+  writtenBoxes(pg.bands.length).forEach((b, k) => { out[pg.q + '.' + k] = cropRegion(c, res.map, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 1000).toDataURL('image/jpeg', 0.62); });
+  return out;
+}
+function storeWritten(t, res) {
+  if (!t.sheets.some(s => s.no === res.no)) return { err: 'Varaq №' + res.no + ' bu testda yo\'q' };
+  const pg = writtenPages(t).find(p => p.page === res.page); if (!pg) return { err: 'Bu testda ' + (certN(t) + 1 + res.page) + '-topshiriq bandlari belgilanmagan' };
+  t.wscans = t.wscans || {};
+  const meta = t.wscans[res.no] = t.wscans[res.no] || {};
+  const again = !!meta['p' + res.page]; meta['p' + res.page] = Date.now();
+  WC[t.id] = WC[t.id] || {};
+  const cur = WC[t.id][res.no] = Object.assign(WC[t.id][res.no] || {}, res.wcrops || {});
+  const key = wcKey(t, res.no), add = res.wcrops || {};
+  WCQ = WCQ.then(() => DB.get(key)).then(old => DB.put(key, Object.assign(old || {}, add))).catch(() => { });
+  save();
+  const sh = t.sheets.find(s => s.no === res.no), r = t.results[res.no];
+  const nm = (sh && sh.sid && student(sh.sid) ? student(sh.sid).name : '') || (r ? resultName(r) : '');
+  return { written: true, again, label: pg.label, name: nm, noTitul: !r, cur };
+}
+function writtenLine(res, label, st) {
+  if (st.err) return `<span class="err">✗</span> ${esc(label)} — ${esc(st.err)}`;
+  return `<span class="okc">✓</span> ${esc(label)} — <b>yozma ish ${st.label}</b>, ${st.name ? '<b>' + esc(st.name) + '</b>' : 'Varaq №' + res.no} saqlandi${st.again ? ' <span class="mut">(qayta)</span>' : ''}${st.noTitul ? ' <span class="warn">· bu varaqning tituli hali tekshirilmagan</span>' : ''}`;
+}
+
+// ---- tekshiriladigan elementlar: 36–45 (qo'lyozma bo'lsa) va yozma ish bandlari ----
+function gradeItems(t) {
+  const items = [];
+  const rows = resRows(t);
+  if (rows.some(x => x.r.crops)) range(nOpen(t)).forEach(j => items.push({ id: 'o' + (36 + j), type: 'o', i: 35 + j, label: String(36 + j), max: 1 }));
+  writtenParts(t).forEach(p => items.push({ id: 'w' + p.q + '.' + p.k, type: 'w', key: p.q + '.' + p.k, label: p.label + '.' + (p.k + 1), max: p.max }));
+  return items;
+}
+function itemVal(it, r) {
+  if (it.type === 'o') { const m = (r.openMarks || {})[it.i]; return m == null ? null : m; }
+  const v = (r.written || {})[it.key]; return v == null ? null : +v;
+}
+function setItemVal(t, it, no, val) {
+  const r = t.results[no]; if (!r) return;
+  if (it.type === 'o') { r.openMarks = r.openMarks || {}; if (val == null) delete r.openMarks[it.i]; else r.openMarks[it.i] = val ? 1 : 0; }
+  else { r.written = r.written || {}; if (val == null) delete r.written[it.key]; else r.written[it.key] = Math.max(0, Math.min(it.max, val)); }
+  save();
+}
+function itemPending(t, it, rows) { return rows.filter(x => itemVal(it, x.r) == null && (it.type === 'w' || x.r.crops)).length; }
+function rubricOf(t, v, id) { return ((t.rubric || {})[v] || {})[id] || ''; }
+function setRubric(v, id, txt) { const t = curTest(); t.rubric = t.rubric || {}; t.rubric[v] = t.rubric[v] || {}; t.rubric[v][id] = txt.trim(); save(); }
+function setNote(no, id, txt) { const t = curTest(), r = t.results[no]; if (!r) return; r.notes = r.notes || {}; if (txt.trim()) r.notes[id] = txt.trim(); else delete r.notes[id]; save(); }
+
+// ---- Savol bo'yicha tez tekshirish ----
+const GD = { id: null, row: 0 };
+async function gradeDlg(id) {
+  const t = curTest(); await wcLoad(t);
+  const items = gradeItems(t); if (!items.length) { toast('Tekshiriladigan qo\'lyozma javob yoki yozma ish bandi yo\'q.'); return; }
+  const rows = resRows(t).sort((a, b) => a.no - b.no);
+  if (!id || !items.find(x => x.id === id)) id = (items.find(it => itemPending(t, it, rows)) || items[0]).id;
+  const it = items.find(x => x.id === id); GD.id = id; GD.row = 0;
+  const list = rows.filter(x => it.type === 'w' || x.r.crops);
+  const firstPend = list.findIndex(x => itemVal(it, x.r) == null); GD.row = firstPend < 0 ? 0 : firstPend;
+  const vars = [...new Set(list.map(x => x.g.v))].sort((a, b) => a - b);
+  const keyOf = (v) => { const V = t.variants[v - 1]; return it.type === 'o' && V ? V.key[it.i] : ''; };
+  const chips = items.map(x => { const p = itemPending(t, x, rows); return `<button class="sm ${x.id === id ? 'pri' : ''}" onclick="gradeDlg('${x.id}')" title="${p} ta baholanmagan">${x.label}${p ? `<sup style="color:#b45309"> ${p}</sup>` : ' ✓'}</button>`; }).join('');
+  const rub = `<details ${vars.some(v => rubricOf(t, v, id)) ? '' : 'open'} style="margin:8px 0"><summary class="small" style="cursor:pointer"><b>Javob / baholash mezoni</b> (har variant uchun)</summary>
+    <div style="display:grid;gap:6px;margin-top:6px">${(vars.length ? vars : [1]).map(v => `<div class="row" style="align-items:flex-start;gap:8px"><b style="min-width:70px">${v}-variant${keyOf(v) ? `<div class="small">kalit: ${esc(keyOf(v))}</div>` : ''}</b>
+      <textarea rows="2" style="flex:1" placeholder="Masalan: to'g'ri javob 2,24 l; tenglama to'g'ri — 1 ball, hisob to'g'ri — 1 ball" onchange="setRubric(${v},'${id}',this.value);GD.refreshRub()">${esc(rubricOf(t, v, id))}</textarea></div>`).join('')}</div></details>`;
+  const btns = no => range(it.max + 1).map(s => `<button class="sm gsb" data-s="${s}" onclick="GD.set(${no},${s})">${it.type === 'o' ? (s ? '✓' : '✗') : s}</button>`).join('');
+  const body = list.map((x, ri) => {
+    const img = it.type === 'o' ? x.r.crops[it.i - 35] : wcCrop(t, x.no, it.key);
+    const kv = keyOf(x.g.v), rb = rubricOf(t, x.g.v, id);
+    return `<div class="grow" id="gr${ri}" data-no="${x.no}" onclick="GD.focus(${ri},event)">
+      <div class="small" style="width:150px"><b>${esc(resultName(x.r) || 'Varaq №' + x.no)}</b><div class="mut">№${x.no} · ${x.g.v}-variant</div></div>
+      ${img ? `<img src="${img}" class="${it.type === 'w' ? 'wimg' : ''}" onclick="if(this.classList.contains('wimg'))this.classList.toggle('big')">` : `<div class="mut small" style="flex:1">${it.type === 'w' ? 'Yozma ish varag\'i skanerlanmagan — qog\'ozdan tekshirib ball qo\'ying' : 'rasm yo\'q'}</div>`}
+      <div style="min-width:150px;max-width:220px" class="small">${kv ? `Kalit: <b style="font-size:15px">${esc(kv)}</b>` : ''}<div class="mut rubv" data-v="${x.g.v}">${esc(rb)}</div></div>
+      <div><div class="row" style="gap:3px;flex-wrap:nowrap">${btns(x.no)}</div>
+        <input class="gnote" placeholder="💬 izoh" value="${esc(((x.r.notes || {})[id]) || '')}" onchange="setNote(${x.no},'${id}',this.value)" style="margin-top:4px;width:100%;padding:2px 6px;font-size:12px"></div></div>`;
+  }).join('');
+  const total = rows.length - list.length;
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">✍ ${it.label} ${it.type === 'w' ? '— yozma ish bandi (0–' + it.max + ' ball)' : '— javobi'}</h2><button onclick="closeModal();render()">Yopish</button></div>
+    <div class="row" style="margin:10px 0;gap:4px;flex-wrap:wrap">${chips}</div>
+    ${rub}
+    <div class="help small" style="margin-bottom:8px">Klaviatura: <b>${it.type === 'o' ? '1 = ✓, 0 = ✗' : '0…' + it.max + ' = ball'}</b> — qo'yiladi va keyingi o'quvchiga o'tadi · <b>↑ ↓</b> — o'tish · <b>Backspace</b> — o'chirish · <b>→</b> — keyingi savol. Rasmni bosib kattalashtiring.</div>
+    <div id="gdPend" class="small" style="margin-bottom:6px"></div>
+    <div id="gdList" style="display:grid;gap:6px">${body || '<div class="mut">Natija yo\'q</div>'}</div>
+    ${total > 0 && it.type === 'o' ? `<div class="mut small" style="margin-top:6px">${total} ta o'quvchida qo'lyozma rasm yo'q (javob avtomatik o'qilgan).</div>` : ''}`, true);
+  GD.list = list; GD.it = it; GD.items = items;
+  list.forEach((x, ri) => GD.paint(ri));
+  GD.focus(GD.row);
+}
+Object.assign(GD, {
+  paint(ri) {
+    const x = this.list[ri], el = document.getElementById('gr' + ri); if (!el) return;
+    const v = itemVal(this.it, curTest().results[x.no]);
+    el.classList.toggle('okb', v != null && v === this.it.max); el.classList.toggle('badb', v === 0); el.classList.toggle('midb', v != null && v > 0 && v < this.it.max);
+    el.querySelectorAll('.gsb').forEach(b => b.classList.toggle('pri', v != null && +b.dataset.s === v));
+    const t = curTest(), p = this.list.filter(y => itemVal(this.it, t.results[y.no]) == null).length, pd = $('#gdPend');
+    if (pd) pd.innerHTML = p ? `Baholanmagan: <b>${p}</b> ta` : `<span class="okc">✓ Hammasi baholandi.</span> ${this.nextId() ? `<a href="#" onclick="gradeDlg('${this.nextId()}');return false">Keyingi: ${this.items.find(i => i.id === this.nextId()).label} →</a>` : ''}`;
+  },
+  nextId() { const i = this.items.findIndex(x => x.id === this.id); return this.items[i + 1] ? this.items[i + 1].id : null; },
+  focus(ri, ev) {
+    if (ev && /INPUT|TEXTAREA|BUTTON|IMG/.test(ev.target.tagName)) { if (ev.target.tagName !== 'BUTTON') return; }
+    if (!this.list || !this.list.length) return;
+    this.row = Math.max(0, Math.min(this.list.length - 1, ri));
+    document.querySelectorAll('.grow.cur').forEach(e => e.classList.remove('cur'));
+    const el = document.getElementById('gr' + this.row); if (el) { el.classList.add('cur'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  },
+  set(no, s) {
+    const t = curTest(), cur = itemVal(this.it, t.results[no]);
+    setItemVal(t, this.it, no, cur === s ? null : s);
+    const ri = this.list.findIndex(x => x.no === no); this.paint(ri);
+    if (cur !== s) this.focus(ri + 1);
+  },
+  refreshRub() { const t = curTest(); document.querySelectorAll('.rubv').forEach(e => e.textContent = rubricOf(t, +e.dataset.v, this.id)); },
+  key(e) {
+    if (!$('#modal') || !$('#gdList') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    const x = this.list && this.list[this.row]; if (!x) return;
+    if (/^[0-9]$/.test(e.key) && +e.key <= this.it.max) { e.preventDefault(); this.set(x.no, +e.key); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); this.focus(this.row + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); this.focus(this.row - 1); }
+    else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); setItemVal(curTest(), this.it, x.no, null); this.paint(this.row); }
+    else if (e.key === 'ArrowRight' && this.nextId()) { e.preventDefault(); gradeDlg(this.nextId()); }
+    else if (e.key === 'ArrowLeft') { const i = this.items.findIndex(y => y.id === this.id); if (i > 0) { e.preventDefault(); gradeDlg(this.items[i - 1].id); } }
+  }
+});
+document.addEventListener('keydown', e => GD.key(e));
+function gradeOpenDlg(q) { gradeDlg('o' + q); }
+
+// ---- Savollar / bandlar statistikasi ----
+let STAT_GRP = '', STAT_SORT = 'no';
+function statsDlg() {
+  const t = curTest(), parts = writtenParts(t);
+  let rows = resRows(t);
+  const groups = [...new Set(rows.map(x => { const s = x.r.sid && student(x.r.sid); return s ? s.group || '' : ''; }).filter(Boolean))].sort();
+  if (STAT_GRP) rows = rows.filter(x => { const s = x.r.sid && student(x.r.sid); return s && s.group === STAT_GRP; });
+  const N = certN(t);
+  const its = [...range(N).map(i => ({ k: i, label: String(i + 1), sec: i < 35 ? '1–35' : openRange(t), max: 1 })),
+    ...parts.map((p, j) => ({ k: 'w' + j, label: p.label + '.' + (p.k + 1), sec: 'Yozma ish', max: p.max }))];
+  its.forEach(it => {
+    let sum = 0, n = 0; rows.forEach(x => { const v = x.g.item[it.k]; if (v != null) { sum += v; n++; } });
+    it.n = n; it.p = n ? Math.round(sum / (n * it.max) * 100) : null;
+  });
+  const list = STAT_SORT === 'p' ? its.filter(x => x.p != null).sort((a, b) => a.p - b.p) : its;
+  const col = p => p == null ? '#cbd5e1' : p < 30 ? '#dc2626' : p < 50 ? '#f59e0b' : p < 75 ? '#3b82f6' : '#16a34a';
+  const bar = it => `<div class="srow"><div class="sl">${it.label}</div><div class="sb"><div style="width:${it.p || 0}%;background:${col(it.p)}"></div></div><div class="sp">${it.p == null ? '—' : it.p + '%'}</div></div>`;
+  const secs = STAT_SORT === 'p' ? [['Eng qiyindan osonga', list]] : [...new Set(its.map(x => x.sec))].map(s => [s, its.filter(x => x.sec === s)]);
+  const hard = its.filter(x => x.p != null && x.p < 30).map(x => x.label);
+  const secAvg = [...new Set(its.map(x => x.sec))].map(s => { const a = its.filter(x => x.sec === s && x.p != null); return [s, a.length ? Math.round(a.reduce((u, x) => u + x.p, 0) / a.length) : null]; });
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">📊 Savollar va bandlar tahlili</h2><button onclick="closeModal()">Yopish</button></div>
+    <div class="row small" style="margin:10px 0;gap:10px;flex-wrap:wrap">
+      <select onchange="STAT_GRP=this.value;statsDlg()"><option value="">Barcha o'quvchilar (${resRows(t).length})</option>${groups.map(g => `<option ${g === STAT_GRP ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+      <button class="sm ${STAT_SORT === 'no' ? 'pri' : ''}" onclick="STAT_SORT='no';statsDlg()">Tartib bo'yicha</button><button class="sm ${STAT_SORT === 'p' ? 'pri' : ''}" onclick="STAT_SORT='p';statsDlg()">Qiyinlik bo'yicha</button>
+      <span class="mut">O'quvchilar: <b>${rows.length}</b></span></div>
+    <div class="stats" style="margin-bottom:10px">${secAvg.map(([s, p]) => `<div class="stat">${esc(s)}<b style="color:${col(p)}">${p == null ? '—' : p + '%'}</b></div>`).join('')}</div>
+    ${hard.length ? `<div class="warn small" style="margin-bottom:8px">Ko'pchilik xato qilgan (30% dan kam): <b>${hard.join(', ')}</b> — shu mavzularni qayta ishlash tavsiya etiladi.</div>` : ''}
+    <div class="mut small" style="margin-bottom:6px">Foiz — to'g'ri javoblar ulushi (yozma ish bandlarida: olingan ball / maksimal ball). <span style="color:#dc2626">■</span> &lt;30% <span style="color:#f59e0b">■</span> 30–49% <span style="color:#3b82f6">■</span> 50–74% <span style="color:#16a34a">■</span> ≥75%</div>
+    ${secs.map(([s, a]) => `<h3 style="margin:12px 0 6px">${esc(s)}</h3><div class="sgrid">${a.map(bar).join('')}</div>`).join('')}`, true);
+}
+
+// ---- O'quvchilar uchun natija varaqalari (PDF) ----
+function reportPage(t, x, R) {
+  const r = x.r, g = x.g, s = r.sid && student(r.sid), v = t.variants[r.v - 1], parts = writtenParts(t), bl = R ? R.ball[x.no] : null, info = t.info || {};
+  const wrongMC = range(35).filter(i => !g.item[i]).map(i => i + 1);
+  const opens = range(nOpen(t)).map(j => { const i = 35 + j; return `<span class="rp-o ${g.item[i] ? 'ok' : 'no'}">${i + 1} ${g.item[i] ? '✓' : '✗'}</span>`; }).join(' ');
+  const notes = r.notes || {};
+  const wrows = parts.map((p, j) => { const id = 'w' + p.q + '.' + p.k; return `<tr><td>${p.label}.${p.k + 1}</td><td style="text-align:center"><b>${g.item['w' + j]}</b> / ${p.max}</td><td>${esc(notes[id] || '')}</td></tr>`; }).join('');
+  const onotes = range(nOpen(t)).map(j => [36 + j, notes['o' + (36 + j)]]).filter(z => z[1]);
+  return `<div class="rp"><div class="rp-h"><div><div class="rp-t">NATIJA VARAQASI</div><div>${esc([info.center, info.fan, t.name].filter(Boolean).join(' · '))}</div></div><div style="text-align:right">${esc(info.date || today())}</div></div>
+    <table class="rp-i"><tr><td>F.I.Sh.:</td><td><b>${esc(resultName(r) || '—')}</b></td><td>ID:</td><td><b>${r.sid || '—'}</b></td></tr>
+      <tr><td>Guruh:</td><td>${esc(s ? s.group || '' : '')}</td><td>Variant:</td><td>${g.v}</td></tr></table>
+    <div class="rp-b"><div><span>Rasch bali</span><b>${bl != null ? bl : '—'}</b></div><div><span>Daraja</span><b>${bl != null ? gradeOf(bl) : '—'}</b></div><div><span>Xom ball</span><b>${g.r} / ${g.max}</b></div></div>
+    <table class="rp-s"><tr><th>Bo'lim</th><th>Natija</th></tr><tr><td>1–35 (test)</td><td>${g.mc} / 35</td></tr><tr><td>${openRange(t)} (ochiq javob)</td><td>${g.op} / ${nOpen(t)}</td></tr>${parts.length ? `<tr><td>Yozma ish</td><td>${g.wp} / ${parts.reduce((a, p) => a + p.max, 0)}</td></tr>` : ''}</table>
+    <div class="rp-l"><b>Xato qilingan test savollari:</b> ${wrongMC.length ? wrongMC.join(', ') : 'yo\'q — barchasi to\'g\'ri!'}</div>
+    <div class="rp-l"><b>${openRange(t)}:</b> ${opens}</div>
+    ${onotes.length ? `<div class="rp-l">${onotes.map(([q, n]) => `<div><b>${q}:</b> ${esc(n)}</div>`).join('')}</div>` : ''}
+    ${parts.length ? `<table class="rp-s"><tr><th style="width:60px">Band</th><th style="width:70px">Ball</th><th>O'qituvchi izohi</th></tr>${wrows}</table>` : ''}
+    ${info.author ? `<div class="rp-f">O'qituvchi: ${esc(info.author)}${info.phone ? ' · ' + esc(info.phone) : ''}</div>` : ''}</div>`;
+}
+const REPORT_CSS = `<style>.rp{width:210mm;height:297mm;box-sizing:border-box;padding:16mm 16mm;font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#111;background:#fff}
+.rp-h{display:flex;justify-content:space-between;border-bottom:2px solid #14532d;padding-bottom:6px;margin-bottom:10px;font-size:10pt;color:#333}.rp-t{font-size:16pt;font-weight:bold;color:#14532d}
+.rp-i{width:100%;border-collapse:collapse;margin-bottom:10px}.rp-i td{padding:3px 4px}.rp-b{display:flex;gap:10px;margin:8px 0 12px}.rp-b div{flex:1;border:1px solid #cbd5e1;border-radius:6px;padding:8px;text-align:center}
+.rp-b span{display:block;font-size:9pt;color:#555}.rp-b b{font-size:20pt;color:#14532d}.rp-s{width:100%;border-collapse:collapse;margin:8px 0}.rp-s td,.rp-s th{border:1px solid #cbd5e1;padding:4px 6px;text-align:left;font-size:10pt}.rp-s th{background:#f1f5f9}
+.rp-l{margin:6px 0;font-size:10pt;line-height:1.5}.rp-o{display:inline-block;padding:0 4px;border-radius:3px;margin:1px}.rp-o.ok{background:#dcfce7}.rp-o.no{background:#fee2e2}.rp-f{margin-top:14px;font-size:9pt;color:#555;border-top:1px solid #cbd5e1;padding-top:6px}</style>`;
+async function saveReports() {
+  const t = curTest(), rows = resRows(t).sort((a, b) => a.no - b.no); if (!rows.length) return;
+  const R = raschForTest(t), name = safeName(t.name) + ' - natija varaqalari.pdf';
+  let fh = null; try { fh = await pickSaveFile(name); } catch (e) { return; }
+  try {
+    progress(`Natija varaqalari tayyorlanmoqda (${rows.length} ta)…`);
+    const pages = rows.map(x => REPORT_CSS + reportPage(t, x, R));
+    let blob;
+    if (await vectorAvailable()) blob = await printNodesToPdf(pages);
+    else {
+      const imgs = [];
+      for (let i = 0; i < pages.length; i++) { progress(`Sahifa: ${i + 1} / ${pages.length}`); const d = document.createElement('div'); d.innerHTML = pages[i]; d.style.cssText = 'width:210mm;height:297mm;background:#fff'; imgs.push(await canvasToPage(await htmlToCanvas(d, 3.125))); }
+      blob = makePdf(imgs);
+    }
+    progress('Saqlanmoqda…');
+    if (fh) { const w = await fh.createWritable(); await w.write(blob); await w.close(); } else download(name, blob);
+    progress(); toast('✓ Saqlandi: ' + esc(fh ? fh.name : name));
+  } catch (e) { progress(); toast('Xato: ' + esc(e.message || e)); }
+}
+
 // ================= Litsenziya (har bir kompyuter uchun alohida kalit) =================
 // Kalit = "TM1." + base64url("1|KOMPYUTER_KODI|EGASI|MUDDAT") + "." + base64url(ECDSA P-256 imzo)
 // Imzo faqat litsenziya generatoridagi maxfiy kalit bilan yaratiladi; dasturda faqat ochiq kalit bor.
@@ -3981,7 +4262,7 @@ const LIC = {
 };
 
 // ================= Avtomatik yangilanish =================
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.3';
 const UPD = {
   BASE: 'https://raw.githubusercontent.com/diyorbeknorov12-rgb/testmaster/main/',
   info: null, busy: false,
@@ -4073,16 +4354,18 @@ function canvasFromSource(src, maxSide) {
 function analyzeCanvas(t, c) {
   const G = toGray(c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height));
   const res = readSheet(G, qOfFor(t));
-  if (res.ok) addCrops(c, res);
+  if (res.ok) addCrops(c, res, t);
   return res;
 }
 // ism maydoni va (BMBA titulida) 36–45 qo'lda yozilgan javoblar rasmini kesib olish
-function addCrops(c, res) {
+function addCrops(c, res, t) {
+  if (res.written) { if (t) res.wcrops = writtenCrops(t, c, res); return; }
   const N = (res.layout && res.layout.name) || SHEET.NAME;
   res.nameImg = cropRegion(c, res.map, N.x - 1, N.y - 1, N.w + 2, N.h + 2, 420).toDataURL('image/jpeg', 0.7);
   if (res.layout && res.layout.bmba) res.crops = res.layout.opens.map(r => cropRegion(c, res.map, r.x - 1, r.y - 0.8, r.w + 2, r.h + 1.6, 640).toDataURL('image/jpeg', 0.75));
 }
 function resultLine(t, res, label, st) {
+  if (res.ok && res.written && st) return writtenLine(res, label, st);
   if (!res.ok) return `<span class="err">✗</span> ${esc(label)} — ${esc(res.err)}`;
   if (st && st.err) return `<span class="err">✗</span> ${esc(label)} — Varaq №${res.no}: ${esc(st.err)}`;
   const r = t.results[res.no], g = grade(t, r);
@@ -4186,14 +4469,15 @@ const Cam = {
         return;
       }
       this.lostAt = Date.now();
-      if (this.cooldownNo === res.no) { st.innerHTML = `✓ Varaq №${res.no} saqlandi. Keyingi titulni qo'ying.`; return; }
-      const key = res.no + ':' + res.ans.join(',');
+      if (this.cooldownNo === res.no + (res.written ? 'w' + res.page : '')) { st.innerHTML = `✓ Varaq №${res.no} saqlandi. Keyingi titulni qo'ying.`; return; }
+      const key = res.no + (res.written ? 'w' + res.page : '') + ':' + res.ans.join(',');
       if (key === this.lastKey) this.stable++; else { this.stable = 1; this.lastKey = key; }
       st.textContent = `Varaq №${res.no} topildi, o'qilmoqda… (${Math.min(this.stable, 3)}/3)`;
       if (this.stable >= 3) {
-        addCrops(c, res);
+        addCrops(c, res, t);
         const st = storeResult(t, res, res.nameImg);
-        this.cooldownNo = res.no; this.stable = 0;
+        this.cooldownNo = res.no + (res.written ? 'w' + res.page : ''); this.stable = 0;
+        if (st.written) { beep(true); $('#camLast').innerHTML = `<div class="card" style="margin:0;background:var(--acc2)">${writtenLine(res, 'Kamera', st)}</div>`; logLine(writtenLine(res, 'Kamera', st)); return; }
         if (st.err) { beep(false); $('#camLast').innerHTML = `<div class="card err" style="margin:0">Varaq №${res.no}: ${esc(st.err)}</div>`; logLine(resultLine(t, res, 'Kamera', st)); return; }
         beep(true);
         const r = t.results[res.no], g = grade(t, r), nm = resultName(r);

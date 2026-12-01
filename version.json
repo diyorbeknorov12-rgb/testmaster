@@ -1,7 +1,7 @@
 {
- "v": "1.1",
+ "v": "1.3",
  "date": "2026-12-01",
- "notes": "Avtomatik yangilanish va o'quvchilarni alohida kiritish qo'shildi",
- "sha256": "607de0ce4aa204493b79f64d515aa5a6914b083994208cc9b8952a374c717109",
- "sig": "Vf6984gNiexVdNmu7Kh2uxEoiTenTRLUxInXu_j3ai3E4fy_UcmNjGCC7JPZCT9pYxCBuJTHK6UKfUiF2ee8Ew"
+ "notes": "Yozma ish varagi, savol boyicha tez tekshirish, mezon va izohlar, natija varaqalari, savollar tahlili",
+ "sha256": "c831997a395d7a0142431da43e39987c9544103bb696cb0a1e40c849ef7e2dbc",
+ "sig": "EMY7_RsTOPlS1nAKKkdn9I_xlPLbufkf46bW7ounY2shwUSbZvyR_PVr8HhdLiVE10oaATGb_G6TJ3AzmRxm5w"
 }
