@@ -4262,19 +4262,45 @@ const LIC = {
 };
 
 // ================= Avtomatik yangilanish =================
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const UPD = {
   BASE: 'https://raw.githubusercontent.com/diyorbeknorov12-rgb/testmaster/main/',
   info: null, busy: false,
   newer(a, b) { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; },
   async check(manual) {
     try {
-      const r = await fetch(this.BASE + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 8000);
+      const r = await fetch(this.BASE + 'version.json?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }); clearTimeout(tm);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
-      if (j && j.v && this.newer(j.v, APP_VERSION)) { this.info = j; this.pill(); if (manual) this.ask(); }
-      else { this.info = null; this.pill(); if (manual) toast('Sizda eng so\'nggi versiya (' + APP_VERSION + ').'); }
+      if (j && j.v && this.newer(j.v, APP_VERSION)) {
+        this.info = j; this.pill();
+        if (j.force) { try { localStorage.setItem('tm_force', JSON.stringify({ v: j.v, notes: j.notes || '' })); } catch (e) { } this.block(); }
+        else if (manual) this.ask();
+      } else {
+        this.info = null; this.pill(); try { localStorage.removeItem('tm_force'); } catch (e) { }
+        if (manual) toast('Sizda eng so\'nggi versiya (' + APP_VERSION + ').');
+      }
     } catch (e) { if (manual) toast('Yangilanishni tekshirib bo\'lmadi — internet ulanganini tekshiring.', 5000); }
+  },
+  // avval ko'rilgan majburiy yangilanish (internet bo'lmasa ham eslab qolinadi)
+  startup() {
+    try { const f = JSON.parse(localStorage.getItem('tm_force') || 'null'); if (f && this.newer(f.v, APP_VERSION)) { this.info = this.info || { v: f.v, notes: f.notes, force: true }; this.block(); } else localStorage.removeItem('tm_force'); } catch (e) { }
+    this.check(false);
+  },
+  block(msg, canSkip) {
+    if (this.skipped) return;
+    let o = document.getElementById('updBlock');
+    if (!o) { o = document.createElement('div'); o.id = 'updBlock'; o.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px'; document.body.appendChild(o); }
+    const i = this.info || {};
+    o.innerHTML = `<div class="card" style="max-width:520px;width:100%;margin:0">
+      <h2 style="margin-top:0">🔄 Yangi versiya: ${esc(i.v || '')}</h2>
+      <p>Dasturdan foydalanishni davom ettirish uchun uni yangilang. Testlar, natijalar va litsenziya saqlanib qoladi.</p>
+      ${i.notes ? `<div class="help small" style="margin-bottom:10px"><b>Yangiliklar:</b> ${esc(i.notes)}</div>` : ''}
+      <div class="mut small" style="margin-bottom:12px">Sizdagi versiya: ${APP_VERSION}. Yangilash uchun kompyuter internetga ulangan bo'lishi kerak.</div>
+      ${msg ? `<div class="warn small" style="margin-bottom:10px">⚠ ${esc(msg)}</div>` : ''}
+      <div class="row"><button class="pri big" id="updGo" onclick="UPD.run(true)">🔄 Yangilash</button>
+      ${canSkip ? `<button onclick="UPD.skipped=true;document.getElementById('updBlock').remove()">Hozircha shu versiyada davom etish</button>` : ''}</div></div>`;
   },
   pill() {
     let p = document.getElementById('updPill');
@@ -4284,20 +4310,31 @@ const UPD = {
   },
   async ask() {
     if (!this.info || this.busy) return;
+    if (this.info.force) { this.skipped = false; this.block(); return; }
     const notes = this.info.notes ? '\n\nYangiliklar:\n' + this.info.notes : '';
     if (!confirm(`TestMaster ${this.info.v} versiyasi chiqdi (sizda ${APP_VERSION}).${notes}\n\nHozir yangilansinmi? Testlar, natijalar va litsenziya saqlanib qoladi.`)) return;
+    this.run(false);
+  },
+  async run(forced) {
+    if (this.busy) return;
     this.busy = true; const p = document.getElementById('updPill'); if (p) p.textContent = '⏳ Yangilanmoqda…';
+    const g = document.getElementById('updGo'); if (g) { g.disabled = true; g.textContent = '⏳ Yangilanmoqda…'; }
     try {
       const r = await fetch('http://127.0.0.1:8765/api/selfupdate', { method: 'POST' });
       if (r.status === 404) throw new Error('old');
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'xato');
+      try { localStorage.removeItem('tm_force'); } catch (e) { }
       toast('Yangilandi: ' + j.v + '. Dastur qayta yuklanmoqda…', 3000);
       setTimeout(() => location.reload(), 1200);
     } catch (e) {
       this.busy = false; this.pill();
-      if (e.message === 'old' || e.message === 'Failed to fetch') alert('Bu kompyuterdagi TestMaster avtomatik yangilanishni qo\'llamaydi yoki yopiq turibdi.\nMuallifdan yangi “TestMaster o\'rnatish.zip” faylini so\'rab, O\'rnatish.bat orqali o\'rnating.');
-      else alert('Yangilab bo\'lmadi: ' + e.message);
+      const old = e.message === 'old' || e.message === 'Failed to fetch';
+      const net = /resolve|connect|timed out|unable|ulanish|remote|SSL|TLS|aloqa|удален|соедин|подключ|ожидани|разреш/i.test(e.message);
+      const msg = old ? 'Bu kompyuterdagi TestMaster avtomatik yangilanishni qo\'llamaydi yoki yopiq turibdi. Muallifdan yangi “TestMaster o\'rnatish.zip” faylini so\'rang.'
+        : net ? 'Internetga ulanib bo\'lmadi. Internetni yoqib, qayta urinib ko\'ring.' : 'Yangilab bo\'lmadi: ' + e.message;
+      if (forced || (this.info && this.info.force)) this.block(msg, !net);
+      else alert(msg);
     }
   },
   card() {
@@ -4677,7 +4714,7 @@ async function importBackup(f) {
 let appStarted = false;
 function startApp() {
   render();
-  if (!appStarted) { appStarted = true; PHONE.start(); setTimeout(() => UPD.check(false), 2500); }
+  if (!appStarted) { appStarted = true; PHONE.start(); UPD.startup(); }
 }
 
 </script>

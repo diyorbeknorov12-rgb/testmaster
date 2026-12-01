@@ -1,7 +1,8 @@
 {
- "v": "1.3",
+ "v": "1.4",
  "date": "2026-12-01",
- "notes": "Yozma ish varagi, savol boyicha tez tekshirish, mezon va izohlar, natija varaqalari, savollar tahlili",
- "sha256": "c831997a395d7a0142431da43e39987c9544103bb696cb0a1e40c849ef7e2dbc",
- "sig": "EMY7_RsTOPlS1nAKKkdn9I_xlPLbufkf46bW7ounY2shwUSbZvyR_PVr8HhdLiVE10oaATGb_G6TJ3AzmRxm5w"
+ "notes": "Majburiy yangilanish; yozma ish varagi, tez tekshirish, mezon va izohlar, natija varaqalari, savollar tahlili",
+ "sha256": "c4357b238dc84d8d6b428d31d5a6677bcb8d0e9df7adcb44a899a6af1923c8aa",
+ "sig": "xmLKg6u3wQK9vM4DCnKWc5Aw_s6l0JFSJ06LlGhwVf1Y7_8eFHaPYgrbIxN8iRopDL5FNTgtxBb0e2h2mmdHKQ",
+ "force": true
 }
