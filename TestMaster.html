@@ -3475,7 +3475,7 @@ function vResultsCert(t) {
   return `<div class="card"><div class="stats">
       <div class="stat">Tekshirildi<b>${rows.length} / ${t.sheets.length}</b></div>
       ${R ? `<div class="stat">O'rtacha Rasch bali<b>${(balls.reduce((a, b) => a + b, 0) / balls.length).toFixed(1)}</b></div><div class="stat">Darajalar<b style="font-size:15px">${dist.map(([g, c]) => `${g}: ${c}`).join(' · ') || '—'}</b></div>` : ''}
-      <div style="flex:1"></div><div class="row"><button onclick="statsDlg()">📊 Savollar tahlili</button><button onclick="saveReports()">📄 Natija varaqalari</button><button class="pri" onclick="exportXlsx()">⬇ Excel (.xlsx)</button></div></div>
+      <div style="flex:1"></div><div class="row"><button onclick="statsDlg()">📊 Savollar tahlili</button><button onclick="certDlg()">🏅 Sertifikatlar</button><button onclick="saveReports()">📄 Natija varaqalari</button><button class="pri" onclick="exportXlsx()">⬇ Excel (.xlsx)</button></div></div>
     <div class="row small" style="margin-top:10px;gap:14px"><span class="mut">Rasch shkalasi:</span>
       <label class="lbl"><input type="radio" name="rs" ${t.raschScale !== 'theta' ? 'checked' : ''} onchange="curTest().raschScale='z';save();render()"> 50 + 10·Z (guruhga nisbatan)</label>
       <label class="lbl"><input type="radio" name="rs" ${t.raschScale === 'theta' ? 'checked' : ''} onchange="curTest().raschScale='theta';save();render()"> 50 + 10·θ (savollar qiyinligiga nisbatan)</label>
@@ -4183,6 +4183,116 @@ async function saveReports() {
   } catch (e) { progress(); toast('Xato: ' + esc(e.message || e)); }
 }
 
+// ================= Sinov imtihoni sertifikatlari =================
+function certInitials(name) { const w = String(name || '').trim().split(/\s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || 'TM').slice(0, 2)).toUpperCase(); }
+function certNumber(t, x) {
+  if (!x.r.certNo) { ST.certSeq = (ST.certSeq || 0) + 1; x.r.certNo = ST.certSeq; save(); }
+  return certInitials((t.info || {}).author || ST.settings.author) + '-' + new Date().getFullYear() + '-' + String(x.r.certNo).padStart(6, '0');
+}
+function certPage(t, x, R, o, PB) {
+  PB = PB || certPartBalls(t, R); const fb = v => v == null ? '—' : String(v).replace('.', ',');
+  const info = t.info || {}, S = ST.settings, r = x.r, g = x.g, s = r.sid && student(r.sid);
+  const [fam, ism, sharif] = s ? stuParts(s) : (() => { const w = resultName(r).split(' '); return [w[0] || '', w[1] || '', w.slice(2).join(' ')]; })();
+  const bl = R ? R.ball[x.no] : null, gr = bl != null ? gradeOf(bl) : '—';
+  const band = (GRADES.find(([m, gg]) => gg === gr) || []); const hi = { 'A+': '', A: '69,9', 'B+': '64,9', B: '59,9', 'C+': '54,9', C: '49,9' }[gr];
+  const no = certNumber(t, x), author = info.author || S.author || '', center = info.center || S.center || '', fan = info.fan || S.fan || '';
+  const phone = info.phone || S.phone || '', tg = S.telegram || '';
+  const parts = writtenParts(t), wmax = parts.reduce((a, p) => a + p.max, 0);
+  const qr = qrCanvas([no, [fam, ism, sharif].filter(Boolean).join(' ').toUpperCase(), 'ID ' + (r.sid || '—'), fan, (bl != null ? String(bl).replace('.', ',') : '—') + ' ' + gr, o.date].join(' | '), 96).toDataURL();
+  const row = (k, v, b) => `<tr><td style="padding:7px 0;color:#4b5563;width:46%;border-bottom:1px solid #e5e7eb">${k}</td><td style="padding:7px 0;border-bottom:1px solid #e5e7eb;${b === false ? '' : 'font-weight:bold'}">${v}</td></tr>`;
+  const logo = S.certLogo ? `<img src="${S.certLogo}" style="width:86px;height:86px;border-radius:50%;object-fit:cover;border:4px solid #d4af37;background:#fff">`
+    : `<div style="width:86px;height:86px;border-radius:50%;background:#fff;color:#14532d;display:flex;align-items:center;justify-content:center;font:bold 34px Georgia;border:4px solid #d4af37">${esc(certInitials(author))}</div>`;
+  const rings = Array.from({ length: 28 }, (_, i) => `<circle cx="700" cy="40" r="${20 + i * 14}"/>`).join('');
+  return `<div style="width:210mm;height:297mm;position:relative;background:#fff;font-family:Arial,Helvetica,sans-serif;color:#111827;overflow:hidden;box-sizing:border-box">
+ <div style="position:absolute;left:0;top:0;right:0;height:190px;background:linear-gradient(135deg,#0f3d22,#166534)"></div>
+ <svg style="position:absolute;left:0;top:0" width="794" height="190"><g stroke="rgba(255,255,255,.07)" fill="none">${rings}</g></svg>
+ <div style="position:absolute;left:52px;top:44px;display:flex;align-items:center;gap:16px">${logo}
+   <div><div style="font:bold 26px Arial;color:#fff;letter-spacing:1px">${esc((author || center || '').toUpperCase())}</div><div style="font:15px Arial;color:#d1fae5;letter-spacing:4px">${esc((author ? center : '').toUpperCase())}</div>
+   <div style="font:12px Arial;color:#a7f3d0;margin-top:6px">${esc([phone, tg].filter(Boolean).join(' · '))}</div></div></div>
+ <div style="position:absolute;left:0;right:0;top:190px;height:6px;background:#d4af37"></div>
+ <div style="position:absolute;left:52px;right:52px;top:228px">
+   <div style="font:bold 30px Georgia;color:#14532d;letter-spacing:2px">SINOV IMTIHONI SERTIFIKATI</div>
+   <div style="font:15px Arial;color:#6b7280;margin-top:4px">Milliy sertifikat formatidagi sinov imtihoni natijasi to'g'risida</div>
+   <div style="display:flex;justify-content:space-between;margin-top:18px;padding:10px 14px;background:#f0fdf4;border-left:4px solid #14532d;font-size:15px"><span style="color:#4b5563">Sertifikat raqami</span><b style="letter-spacing:1px">${no}</b></div>
+   <div style="display:flex;gap:26px;margin-top:20px">
+     <table style="flex:1;border-collapse:collapse;font-size:16px">${row('O\'quvchi ID', r.sid || '—')}${row('Familiyasi', esc(fam.toUpperCase()))}${row('Ismi', esc(ism.toUpperCase()))}${sharif ? row('Otasining ismi', esc(sharif.toUpperCase())) : ''}${s && s.group ? row('Guruh', esc(s.group), false) : ''}</table>
+     <div style="width:170px;height:170px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#1f7a45,#0f3d22);border:6px solid #d4af37;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;align-self:center;flex:none">
+       <div style="font:12px Arial;letter-spacing:2px;color:#d1fae5">DARAJA</div><div style="font:bold 64px Georgia;line-height:1;color:#fde68a">${gr}</div><div style="font:bold 15px Arial;margin-top:2px">${bl != null ? String(bl).replace('.', ',') : '—'} ball</div></div></div>
+   <div style="height:1px;background:#e5e7eb;margin:18px 0"></div>
+   <table style="width:100%;border-collapse:collapse;font-size:16px">${fan ? row('Fan', esc(fan)) : ''}${row('Umumiy ball (Rasch modeli)', bl != null ? String(bl).replace('.', ',') : '—')}${row('Sertifikat darajasi', gr)}
+     ${row('Test natijasi', fb(PB.test && PB.test[x.no]))}${parts.length ? row('Yozma ish natijasi', fb(PB.written && PB.written[x.no])) : ''}</table>
+</div>
+ <div style="position:absolute;left:52px;right:52px;bottom:70px;display:flex;justify-content:space-between;align-items:flex-end">
+   <div style="font-size:15px;line-height:1.8">Berilgan sana: <b>${esc(o.date)}</b><br><span style="color:#6b7280">Test: ${esc(o.title)}</span></div>
+   <div style="text-align:center"><div style="width:200px;border-bottom:1px solid #111;height:46px"></div><div style="font-size:14px;margin-top:4px">${author ? `<b>${esc(author)}</b>` : ''}<div style="color:#6b7280;font-size:12px">o'qituvchi</div></div></div>
+   <div style="text-align:center"><img src="${qr}" style="width:96px;height:96px"><div style="font-size:10px;color:#6b7280">tekshirish</div></div></div>
+ <div style="position:absolute;left:0;right:0;bottom:0;height:40px;background:#14532d;color:#d1fae5;font-size:11px;display:flex;align-items:center;justify-content:center">Ichki sinov natijasi. Rasmiy BMBA sertifikati emas.</div></div>`;
+}
+
+// test qismi va yozma ish uchun alohida Rasch bali (umumiy savol qiyinliklari va shkala asosida)
+function certPartBalls(t, R) {
+  const entries = Object.entries(t.results).map(([no, r]) => ({ id: no, g: grade(t, r) })).filter(e => e.g);
+  if (!entries.length || !R) return {};
+  const { keys, maxes, rows } = itemRows(entries);
+  const mode = t.raschScale || 'z', scale = mode.startsWith('scale:') && R.scaleName ? scaleById(mode.slice(6)) : null;
+  const part = test => {
+    const idx = keys.map((k, i) => [k, i]).filter(([k, i]) => (String(k).startsWith('w') ? !test : test) && R.delta[i]).map(([k, i]) => i);
+    if (idx.length < 2) return null;
+    const P = raschPCM(rows.map(r => ({ id: r.id, x: idx.map(i => r.x[i]) })), idx.map(i => maxes[i]), { delta: idx.map(i => R.delta[i]) });
+    if (!P) return null; const out = {}; rows.forEach(r => out[r.id] = toBall(P.theta[r.id], mode, R, scale)); return out;
+  };
+  return { test: part(true), written: part(false) };
+}
+let CERT_SEL = null;
+function certDlg() {
+  const t = curTest(), R = raschForTest(t); if (!R) { toast('Sertifikat uchun Rasch bali kerak (kamida 2 ta natija).'); return; }
+  const rows = resRows(t).sort((a, b) => R.ball[b.no] - R.ball[a.no]);
+  CERT_SEL = new Set(rows.filter(x => gradeOf(R.ball[x.no]) !== '—').map(x => x.no));
+  const pend = gradeItems(t).reduce((a, it) => a + itemPending(t, it, resRows(t)), 0);
+  modal(`<div class="row" style="justify-content:space-between"><h2 style="margin:0">🏅 Sinov imtihoni sertifikatlari</h2><button onclick="closeModal()">Yopish</button></div>
+    ${pend ? `<div class="warn small" style="margin:8px 0">⚠ ${pend} ta javob/band hali baholanmagan — sertifikatdagi ball to'liq bo'lmaydi. Avval "✍ Yozma ishni tekshirish"ni yakunlang.</div>` : ''}
+    ${!((t.info || {}).author || ST.settings.author) && !((t.info || {}).center || ST.settings.center) ? `<div class="warn small" style="margin:8px 0">⚠ Sertifikat tepasiga yoziladigan ism va o'quv markazi kiritilmagan. <a href="#" onclick="closeModal();go('settings');return false">Sozlamalar</a>da (Tuzuvchi, O'quv markazi, Telefon, Telegram, logotip) to'ldiring.</div>` : ''}
+    <div class="form2" style="max-width:560px;margin:10px 0"><label>Berilgan sana</label><input id="cdDate" value="${esc(today())}">
+      <label>Test nomi (sertifikatda)</label><input id="cdTitle" value="${esc(t.name)}"></div>
+    <div class="row small" style="margin-bottom:6px"><a href="#" onclick="CERT_SEL=new Set(resRows(curTest()).map(x=>x.no));document.querySelectorAll('.cdc').forEach(c=>c.checked=true);return false">Hammasini belgilash</a> · <a href="#" onclick="CERT_SEL.clear();document.querySelectorAll('.cdc').forEach(c=>c.checked=false);return false">Hech kim</a>
+      <span class="mut">Oldindan faqat daraja olganlar (C va yuqori) belgilangan.</span></div>
+    <div style="max-height:380px;overflow:auto"><table><tr><th></th><th>F.I.Sh.</th><th class="c">Rasch bali</th><th class="c">Daraja</th></tr>
+    ${rows.map(x => `<tr><td><input type="checkbox" class="cdc" ${CERT_SEL.has(x.no) ? 'checked' : ''} onchange="this.checked?CERT_SEL.add(${x.no}):CERT_SEL.delete(${x.no})"></td><td>${esc(resultName(x.r) || 'Varaq №' + x.no)}</td><td class="c"><b>${R.ball[x.no]}</b></td><td class="c"><b>${gradeOf(R.ball[x.no])}</b></td></tr>`).join('')}</table></div>
+    <div class="row" style="margin-top:12px"><button class="pri" onclick="saveCerts()">📄 Sertifikatlarni PDF qilish</button><span class="mut small">Logotip, telefon va Telegram — Sozlamalarda.</span></div>`, true);
+}
+async function saveCerts() {
+  const t = curTest(), R = raschForTest(t), o = { date: $('#cdDate').value.trim() || today(), title: $('#cdTitle').value.trim() || t.name };
+  const rows = resRows(t).filter(x => CERT_SEL.has(x.no)).sort((a, b) => R.ball[b.no] - R.ball[a.no]);
+  if (!rows.length) { toast('Hech kim tanlanmagan.'); return; }
+  const name = safeName(t.name) + ' - sertifikatlar.pdf';
+  let fh = null; try { fh = await pickSaveFile(name); } catch (e) { return; }
+  closeModal();
+  try {
+    progress(`Sertifikatlar tayyorlanmoqda (${rows.length} ta)…`);
+    const PB = certPartBalls(t, R); const pages = rows.map(x => certPage(t, x, R, o, PB));
+    let blob;
+    if (await vectorAvailable()) blob = await printNodesToPdf(pages);
+    else {
+      const imgs = [];
+      for (let i = 0; i < pages.length; i++) { progress(`Sertifikat: ${i + 1} / ${pages.length}`); const d = document.createElement('div'); d.innerHTML = pages[i]; d.style.cssText = 'width:210mm;height:297mm;background:#fff'; imgs.push(await canvasToPage(await htmlToCanvas(d, 3.125))); }
+      blob = makePdf(imgs);
+    }
+    progress('Saqlanmoqda…');
+    if (fh) { const w = await fh.createWritable(); await w.write(blob); await w.close(); } else download(name, blob);
+    progress(); toast('✓ Saqlandi: ' + esc(fh ? fh.name : name));
+  } catch (e) { progress(); toast('Xato: ' + esc(e.message || e)); }
+}
+async function loadCertLogo(f) {
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 300 / Math.min(bmp.width, bmp.height));
+    const c = document.createElement('canvas'), side = Math.round(Math.min(bmp.width, bmp.height) * k); c.width = c.height = side;
+    const sx = (bmp.width - Math.min(bmp.width, bmp.height)) / 2, sy = (bmp.height - Math.min(bmp.width, bmp.height)) / 2;
+    c.getContext('2d').drawImage(bmp, sx, sy, Math.min(bmp.width, bmp.height), Math.min(bmp.width, bmp.height), 0, 0, side, side);
+    ST.settings.certLogo = c.toDataURL('image/png'); save(); render(); toast('Logotip saqlandi.');
+  } catch (e) { toast('Rasmni ochib bo\'lmadi.'); }
+}
+
 // ================= Litsenziya (har bir kompyuter uchun alohida kalit) =================
 // Kalit = "TM1." + base64url("1|KOMPYUTER_KODI|EGASI|MUDDAT") + "." + base64url(ECDSA P-256 imzo)
 // Imzo faqat litsenziya generatoridagi maxfiy kalit bilan yaratiladi; dasturda faqat ochiq kalit bor.
@@ -4262,7 +4372,7 @@ const LIC = {
 };
 
 // ================= Avtomatik yangilanish =================
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const UPD = {
   BASE: 'https://raw.githubusercontent.com/diyorbeknorov12-rgb/testmaster/main/',
   info: null, busy: false,
@@ -4672,14 +4782,16 @@ function vSettings() {
   const f = (k, l, ph) => `<label>${l}</label><input id="st_${k}" value="${esc(S[k] || '')}" placeholder="${ph}">`;
   return `<div class="card"><h2>Sozlamalar</h2>
     <div class="mut small" style="margin-bottom:12px">Bu qiymatlar har bir yangi testga avtomatik qo'yiladi (testning o'zida o'zgartirish mumkin).</div>
-    <div class="form2" style="max-width:640px">${f('author', 'Tuzuvchi (F.I.Sh.)', 'Ism Familiya')}${f('center', 'O\'quv markazi', 'Markaz nomi')}${f('phone', 'Telefon', '+998 …')}${f('fan', 'Fan', 'Kimyo')}</div>
+    <div class="form2" style="max-width:640px">${f('author', 'Tuzuvchi (F.I.Sh.)', 'Ism Familiya')}${f('center', 'O\'quv markazi', 'Markaz nomi')}${f('phone', 'Telefon', '+998 …')}${f('telegram', 'Telegram', '@...')}${f('fan', 'Fan', 'Kimyo')}
+      <label>Sertifikat logotipi</label><div class="row">${S.certLogo ? `<img src="${S.certLogo}" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:1px solid var(--line)">` : '<span class="mut small">yo\'q — ism bosh harflari qo\'yiladi</span>'}
+        <button class="sm" onclick="$('#logoIn').click()">Rasm tanlash</button>${S.certLogo ? `<button class="sm dan" onclick="delete ST.settings.certLogo;save();render()">✕</button>` : ''}<input id="logoIn" type="file" accept="image/*" class="hide" onchange="loadCertLogo(this.files[0])"></div></div>
     <div style="margin-top:14px"><button class="pri" onclick="saveSettings()">Saqlash</button></div></div>
     <div class="card"><h3>Zaxira nusxa</h3>
       <div class="mut small" style="margin-bottom:10px">Barcha testlar, o'quvchilar va natijalar shu kompyuterda saqlanadi. Vaqti-vaqti bilan zaxira faylini oling — boshqa kompyuterga ko'chirish uchun ham kerak.</div>
       <div class="row"><button onclick="exportBackup()">⬇ Zaxira faylini olish</button><button onclick="$('#bkIn').click()">⬆ Zaxiradan tiklash</button>
       <input id="bkIn" type="file" accept=".json,application/json" class="hide" onchange="importBackup(this.files[0])"></div></div>` + UPD.card() + LIC.card();
 }
-function saveSettings() { ['author', 'center', 'phone', 'fan'].forEach(k => ST.settings[k] = $('#st_' + k).value.trim()); save(); toast('Saqlandi.'); }
+function saveSettings() { ['author', 'center', 'phone', 'telegram', 'fan'].forEach(k => ST.settings[k] = $('#st_' + k).value.trim()); save(); toast('Saqlandi.'); }
 function exportBackup() {
   const d = new Date(); const nm = `TestMaster-zaxira-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
   download(nm, new Blob([JSON.stringify({ app: 'TestMaster', v: 1, state: ST })], { type: 'application/json' }));

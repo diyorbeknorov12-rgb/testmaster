@@ -1,8 +1,8 @@
 {
- "v": "1.4",
+ "v": "1.5",
  "date": "2026-12-01",
- "notes": "Majburiy yangilanish; yozma ish varagi, tez tekshirish, mezon va izohlar, natija varaqalari, savollar tahlili",
- "sha256": "c4357b238dc84d8d6b428d31d5a6677bcb8d0e9df7adcb44a899a6af1923c8aa",
- "sig": "xmLKg6u3wQK9vM4DCnKWc5Aw_s6l0JFSJ06LlGhwVf1Y7_8eFHaPYgrbIxN8iRopDL5FNTgtxBb0e2h2mmdHKQ",
+ "notes": "Sinov imtihoni sertifikatlari (Natijalar - Sertifikatlar), Sozlamalarda Telegram va logotip",
+ "sha256": "ef1baf21f2095cd4c1a2e729a89b7c7cdd011c2a2a73a02947d9862602f6ea35",
+ "sig": "GyIOcHxHfCFx3iDjQ6OwkkNm5W6VrTd2fg9I8laWiGwxIWMD8E2j9TN0T2kCSwus7Y0GRCyRAdVgrp9dft6brQ",
  "force": true
 }
