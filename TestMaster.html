@@ -598,6 +598,8 @@ function cropRegion(srcCanvas, map, rx, ry, rw, rh, outW) {
   return c;
 }
 
+// Printer chetini kesmasligi uchun titul sahifaning 94% iga sig'diriladi (atrofida ~6-9 mm bo'sh joy)
+const SAFE_VB = (() => { const k = 0.94, w = 210 / k, h = 297 / k; return `${-(w - 210) / 2} ${-(h - 297) / 2} ${w} ${h}`; })();
 // ===== Titul (javoblar varag'i) — BMBA uslubida =====
 function escX(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 const SH_BLUE = '#1e40af', SH_LBLUE = '#7d93cf', SH_PALE = '#eaf0ff';
@@ -610,7 +612,7 @@ function sheetSVG(test, sheet, ctx) {
   const info = test.info || {}, st = ctx && ctx.student;
   const o = [];
   const T = (x, y, s, txt, a) => o.push(`<text x="${x}" y="${y}" font-size="${s}"${a || ''}>${txt}</text>`);
-  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="Arial, Helvetica, sans-serif">`);
+  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${SAFE_VB}" width="210mm" height="297mm" font-family="Arial, Helvetica, sans-serif">`);
   o.push(`<rect width="210" height="297" fill="#fff"/>`);
   S.MC.forEach(([x, y]) => o.push(`<rect x="${x - S.MK / 2}" y="${y - S.MK / 2}" width="${S.MK}" height="${S.MK}" fill="#000"/>`));
   // sarlavha
@@ -746,7 +748,7 @@ function bmbaSVG(test, sheet, ctx) {
   const line = (x1, y1, x2, y2, w, dash) => o.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${OR}" stroke-width="${w || 0.35}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
   const rect = (x, y, w, h, sw, rx) => o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}"${rx ? ` rx="${rx}"` : ''} fill="none" stroke="${OR}" stroke-width="${sw || 0.4}"/>`);
   const AR = ' font-family="Arial, Helvetica, sans-serif"';
-  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="'Times New Roman', Times, serif">`);
+  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${SAFE_VB}" width="210mm" height="297mm" font-family="'Times New Roman', Times, serif">`);
   o.push(`<rect width="210" height="297" fill="#fff"/>`);
   rect(2.5, 2.5, 205, 292, 0.7);
   S.MC.forEach(([x, y]) => o.push(`<rect x="${x - S.MK / 2}" y="${y - S.MK / 2}" width="${S.MK}" height="${S.MK}" fill="#000"/>`));
@@ -862,7 +864,7 @@ function writtenPages(t) {
 function writtenSVG(test, sheet, ctx, pg) {
   const S = SHEET, C = test.certStyle !== 'bubble' ? '#d9480f' : SH_BLUE, info = test.info || {}, st = ctx && ctx.student;
   const o = [], T = (x, y, s, txt, a) => o.push(`<text x="${x}" y="${y}" font-size="${s}"${a || ''}>${txt}</text>`);
-  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm" font-family="Arial, Helvetica, sans-serif">`);
+  o.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${SAFE_VB}" width="210mm" height="297mm" font-family="Arial, Helvetica, sans-serif">`);
   o.push(`<rect width="210" height="297" fill="#fff"/>`);
   S.MC.forEach(([x, y]) => o.push(`<rect x="${x - S.MK / 2}" y="${y - S.MK / 2}" width="${S.MK}" height="${S.MK}" fill="#000"/>`));
   T(105, 14, 5.4, `YOZMA ISH VARAG'I — ${pg.label}-TOPSHIRIQ`, ` font-weight="bold" text-anchor="middle" fill="${C}" letter-spacing="0.3"`);
@@ -4392,7 +4394,7 @@ const LIC = {
 };
 
 // ================= Avtomatik yangilanish =================
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const UPD = {
   BASE: 'https://raw.githubusercontent.com/diyorbeknorov12-rgb/testmaster/main/',
   info: null, busy: false,
