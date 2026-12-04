@@ -1,8 +1,8 @@
 {
- "v": "1.7",
+ "v": "1.8",
  "date": "2026-12-04",
- "notes": "Titul ramkasi chop etishda kesilmaydi (atrofida bo'sh joy qoldirildi)",
- "sha256": "1027977619203d1b4897285046ea12260d6a97ce1d9672195c3d9d952f2868ac",
- "sig": "xS7A9FbDVtVjuXtKwdyftAer2UPEGkXF3lhTc-dD4CvFbgm_YSNPni6cHHMsOrux-Ii-TqkY5LZFcZ2gQ5e3gg",
+ "notes": "Sertifikatda test qismi bali endi 90 ballgacha",
+ "sha256": "186e8ac9cb6fbc1bc56f464ddae9f2200c5f804d300153a1f45c500b9fd66b87",
+ "sig": "M5r4kF7wBp6-Vb3ElcoLTMUZDZR_yiEk02lOsskU38LJiX3ynehz5Zgz7_mrYntYrZxkHNsk8YgfNXSQHh-6TA",
  "force": false
 }

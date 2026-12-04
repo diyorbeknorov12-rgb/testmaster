@@ -3441,9 +3441,9 @@ function raschPCM(rows, maxes, anchor) {
   rows.forEach((r, n) => { out.theta[r.id] = Math.round(th[n] * 1000) / 1000; out.raw[r.id] = raw[n]; });
   return out;
 }
-function toBall(theta, mode, R, scale) {
+function toBall(theta, mode, R, scale, cap) {
   const z = scale ? (theta - scale.mu) / scale.sd : mode === 'theta' ? theta : (theta - R.mu) / R.sd;
-  return Math.round(Math.max(0, Math.min(75, 50 + 10 * z)) * 10) / 10;
+  return Math.round(Math.max(0, Math.min(cap || 75, 50 + 10 * z)) * 10) / 10;
 }
 function itemRows(entries) { // entries: [{id, g}]
   const keys = Object.keys(entries[0].g.item).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
@@ -4261,7 +4261,7 @@ function certPartBalls(t, R) {
     const idx = keys.map((k, i) => [k, i]).filter(([k, i]) => (String(k).startsWith('w') ? !test : test) && R.delta[i]).map(([k, i]) => i);
     if (idx.length < 2) return null;
     const P = raschPCM(rows.map(r => ({ id: r.id, x: idx.map(i => r.x[i]) })), idx.map(i => maxes[i]), { delta: idx.map(i => R.delta[i]) });
-    if (!P) return null; const out = {}; rows.forEach(r => out[r.id] = toBall(P.theta[r.id], mode, R, scale)); return out;
+    if (!P) return null; const out = {}; rows.forEach(r => out[r.id] = toBall(P.theta[r.id], mode, R, scale, test ? 90 : 75)); return out; // test qismi: maksimal 90
   };
   return { test: part(true), written: part(false) };
 }
@@ -4394,7 +4394,7 @@ const LIC = {
 };
 
 // ================= Avtomatik yangilanish =================
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 const UPD = {
   BASE: 'https://raw.githubusercontent.com/diyorbeknorov12-rgb/testmaster/main/',
   info: null, busy: false,
