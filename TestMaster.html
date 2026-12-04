@@ -3016,9 +3016,16 @@ async function generateAll() {
   const nSheets = ST.students.filter(s => new Set(t.opt.groups).has(s.group || '(guruhsiz)')).length + t.opt.blanks;
   if (!nSheets) { toast('Hech bo\'lmasa bitta guruhni belgilang yoki bo\'sh titul sonini yozing.'); return; }
   if (hasResults(t) && !confirm('Bu testda tekshirilgan natijalar bor. Qayta generatsiya qilinsa, eski titullar va natijalar o\'chadi. Davom etilsinmi?')) return;
+  // Matnli PDF faqat chop etish (vektor) orqali: ulanish bo'lmasa rasm PDF yaratmaymiz
+  const vec = await vectorAvailable();
   let dir = null;
-  try { dir = await pickFolder(); } catch (e) { return; } // bekor qilindi
+  if (vec) { try { dir = await pickFolder(); } catch (e) { return; } } // bekor qilindi
   buildVariants(t); save();
+  if (!vec) {
+    render();
+    toast('Diqqat: PDF tayyorlash uchun dasturni TestMaster.exe orqali oching. Test va titullar saqlandi. PDF uchun "Chop etish" tugmalaridan foydalaning.', 10000);
+    return;
+  }
   try {
     const base = safeName(t.name), files = [];
     if (t.mode === 'q') files.push([base + ' - test variantlari.pdf', await buildPdf(t, 'book')]);
