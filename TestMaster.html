@@ -3464,7 +3464,8 @@ function raschForTest(t) {
   }
   if (!R) R = entries.length >= 2 ? raschPCM(rows, maxes) : null;
   if (!R) return null;
-  R.ball = {}; rows.forEach(r => R.ball[r.id] = toBall(R.theta[r.id], mode, R, scale));
+  const cap = keys.some(k => String(k).startsWith('w')) ? 75 : 90; // faqat test bo'lsa maksimal 90
+  R.ball = {}; rows.forEach(r => R.ball[r.id] = toBall(R.theta[r.id], mode, R, scale, cap));
   R.scaleName = scale ? scale.name : null;
   return R;
 }
@@ -3926,7 +3927,7 @@ function raschCombine() {
   setTimeout(() => {
     const R = raschPCM(rows, maxes); progress();
     if (!R) { toast('Hisoblab bo\'lmadi: javoblar juda bir xil.'); return; }
-    RV.res = { R, keys, maxes, list: entries.map(e => { const s = e.r.sid && student(e.r.sid); return { sid: e.r.sid, name: resultName(e.r), group: s ? s.group || '' : '', test: e.t.name, raw: e.g.r, max: e.g.max, theta: R.theta[e.id], ball: toBall(R.theta[e.id], 'z', R) }; }) };
+    RV.res = { R, keys, maxes, list: entries.map(e => { const s = e.r.sid && student(e.r.sid); return { sid: e.r.sid, name: resultName(e.r), group: s ? s.group || '' : '', test: e.t.name, raw: e.g.r, max: e.g.max, theta: R.theta[e.id], ball: toBall(R.theta[e.id], 'z', R, null, keys.some(k => String(k).startsWith('w')) ? 75 : 90) }; }) };
     render();
   }, 30);
 }
@@ -4394,7 +4395,7 @@ const LIC = {
 };
 
 // ================= Avtomatik yangilanish =================
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 const UPD = {
   BASE: 'https://raw.githubusercontent.com/diyorbeknorov12-rgb/testmaster/main/',
   info: null, busy: false,

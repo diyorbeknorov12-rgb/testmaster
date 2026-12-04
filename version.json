@@ -1,8 +1,8 @@
 {
- "v": "1.8",
+ "v": "1.9",
  "date": "2026-12-04",
- "notes": "Sertifikatda test qismi bali endi 90 ballgacha",
- "sha256": "186e8ac9cb6fbc1bc56f464ddae9f2200c5f804d300153a1f45c500b9fd66b87",
- "sig": "M5r4kF7wBp6-Vb3ElcoLTMUZDZR_yiEk02lOsskU38LJiX3ynehz5Zgz7_mrYntYrZxkHNsk8YgfNXSQHh-6TA",
+ "notes": "Faqat testdan iborat imtihonda Rasch bali endi 90 ballgacha",
+ "sha256": "6a6f10959f33e8f0756a1d4082a2c63bf49cbf0c424991b558199c3809b98d2c",
+ "sig": "X2ieWBis9zj3bJ5C82VaED_nRFc1Mh9eFmiY4W0cryDCbi18gnP26DkHpXemUqzmSbGtWeTojW6qHWX8Wd1xfQ",
  "force": false
 }
