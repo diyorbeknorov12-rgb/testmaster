@@ -1,8 +1,8 @@
 {
- "v": "1.5",
- "date": "2026-12-01",
- "notes": "Sinov imtihoni sertifikatlari (Natijalar - Sertifikatlar), Sozlamalarda Telegram va logotip",
- "sha256": "ef1baf21f2095cd4c1a2e729a89b7c7cdd011c2a2a73a02947d9862602f6ea35",
- "sig": "GyIOcHxHfCFx3iDjQ6OwkkNm5W6VrTd2fg9I8laWiGwxIWMD8E2j9TN0T2kCSwus7Y0GRCyRAdVgrp9dft6brQ",
- "force": true
+ "v": "1.6",
+ "date": "2026-12-04",
+ "notes": "Titullar PDF endi matnli: PDF tugmasi chop etish oynasini ochadi",
+ "sha256": "3dfb653effd4df37dae3217e9c0b41d230b82cada5923137d09fc48d12ada5c9",
+ "sig": "ji4LevyOvMaMeHuhg_TqWVinR-evRyHINVofRKUZoDihpPyROmtDnlEIFNRgQVcy_MEyexn9xBu3nAmxWPGlxg",
+ "force": false
 }
